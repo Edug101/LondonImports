@@ -215,6 +215,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .p-nav svg { width: 16px; height: 16px; fill: none; stroke: #111; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .p-nav[hidden] { display: none; }
 .p-info { padding: 28px clamp(20px, 3vw, 36px) 32px; display: flex; flex-direction: column; gap: 14px; }
+.p-ml { margin: -4px 0 0; font-size: 15px; font-weight: 600; color: var(--ink-2); }
 .p-brand { margin: 0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
 .p-info h2 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); font-weight: 700; letter-spacing: -.01em; padding-right: 40px; }
 .p-price { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }

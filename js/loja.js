@@ -152,13 +152,17 @@
   try { coupon = JSON.parse(sessionStorage.getItem("li-cupom")) || null; } catch (err) { coupon = null; }
 
   // ---------- dados ----------
+  const COLS = "id,name,brand,category,description,price,old_price,sizes,image_url,images,whatsapp,pix_key,featured,popular,stock";
+  const prodQ = (cols) => db.from("products").select(cols).eq("active", true)
+    .order("featured", { ascending: false }).order("created_at", { ascending: false });
+  // volume_ml só existe depois do sql/perfume-ml.sql; sem ele a loja segue funcionando
+  async function products() {
+    const r = await prodQ(COLS + ",volume_ml");
+    return r.error && /volume_ml/.test(r.error.message) ? prodQ(COLS) : r;
+  }
   async function load() {
     const [p, s, c, f] = await Promise.all([
-      db.from("products")
-        .select("id,name,brand,category,description,price,old_price,sizes,image_url,images,whatsapp,pix_key,featured,popular,stock")
-        .eq("active", true)
-        .order("featured", { ascending: false })
-        .order("created_at", { ascending: false }),
+      products(),
       db.from("settings").select("whatsapp,instagram,pix_key,pix_name,pix_city").eq("id", 1).single(),
       db.from("coupons").select("*").in("kind", ["b2g1", "b1g50", "freeship"]).eq("active", true),
       db.from("settings").select("ship_cep,ship_rates").eq("id", 1).single(),
@@ -173,6 +177,10 @@
       shipCfg = { rates: FRETE.rates(sr), origin: sr.origin_uf || "SP", cep: f.data.ship_cep || "", city: sr.origin_city || "", localFree: sr.local_free !== false };
     }
   }
+
+  // perfume: tamanho do frasco
+  const mlOf = (x) => (x && x.category === "Perfumes" && x.volume_ml > 0 ? x.volume_ml : 0);
+  const nm = (x) => (mlOf(x) ? `${x.name} (${mlOf(x)} ml)` : x.name);
 
   // ---------- card ----------
   function card(x, i = 0) {
@@ -191,7 +199,7 @@
       <button class="c-open" data-open="${esc(x.id)}" aria-label="Ver ${esc(x.name)}"></button>
       ${so ? "" : `<button class="c-add" data-add="${esc(x.id)}" aria-label="Adicionar ${esc(x.name)} à sacola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`}
       <div class="c-body">
-        <span class="c-brand">${esc(x.brand || x.category || "")}</span>
+        <span class="c-brand">${esc(x.brand || x.category || "")}${mlOf(x) ? ` · ${mlOf(x)} ml` : ""}</span>
         <h3 class="c-name">${esc(x.name)}</h3>
         <div class="c-price"><span class="price">${money(x.price)}</span>${hasOff(x) ? `<span class="old">${money(x.old_price)}</span>` : ""}</div>
         ${!so && st <= 5 ? `<span class="c-note">${lowText(st)}</span>` : ""}
@@ -314,7 +322,7 @@
   const sheetCalc = () => calc([{ p: cur, qty: 1 }]);
   function buyLink() {
     const r = sheetCalc(), extra = [discText(r), shipText(r)].filter(Boolean).join("\n");
-    $("#p-wa").href = wa(`Olá! Tenho interesse em: ${cur.name}${size ? ` (tamanho ${size})` : ""} - ${money(r.sub)}${extra ? `\n${extra}\nTotal: ${money(r.total)}` : ""}`, cur.whatsapp);
+    $("#p-wa").href = wa(`Olá! Tenho interesse em: ${nm(cur)}${size ? ` (tamanho ${size})` : ""} - ${money(r.sub)}${extra ? `\n${extra}\nTotal: ${money(r.total)}` : ""}`, cur.whatsapp);
   }
   function showPrice() {
     const r = sheetCalc(), p = pctFor(cur);
@@ -342,6 +350,8 @@
     $("#p-dots").innerHTML = g.length > 1 ? g.map((_, i) => `<button class="${i ? "" : "on"}" data-dot="${i}" aria-label="Foto ${i + 1} de ${g.length}"></button>`).join("") : "";
     $("#p-brand").textContent = x.brand || x.category || "";
     $("#p-name").textContent = x.name;
+    $("#p-ml").hidden = !mlOf(x);
+    $("#p-ml").textContent = mlOf(x) ? `Frasco de ${mlOf(x)} ml` : "";
     $("#p-promo").hidden = !promoOf(x) || out(x);
     if (promoOf(x)) $("#p-promo-t").textContent = PROMO[promoOf(x).kind].line;
     const st = stockOf(x), so = out(x);
@@ -353,7 +363,7 @@
     const pk = pixKey(x.pix_key) || pixKey(cfg.pix_key);
     $("#p-act").hidden = so;
     $("#p-sold").hidden = !so;
-    $("#p-sold-wa").href = wa(`Olá! Quando volta o produto: ${x.name}?`, x.whatsapp);
+    $("#p-sold-wa").href = wa(`Olá! Quando volta o produto: ${nm(x)}?`, x.whatsapp);
     $("#p-pixb").hidden = !pk || so;
     $("#p-pix").hidden = true;
     $("#p-desc").textContent = x.description || "";
@@ -446,7 +456,7 @@
     const r = sheetCalc();
     logUse(r, "pix");
     const extra = [discText(r), r.ship ? (r.ship.local ? "frete grátis" : `frete ${r.ship.name} ${r.ship.fr ? "grátis" : money(r.ship.price)}`) : ""].filter(Boolean).join(", ");
-    renderPix(box, pixKey(cur.pix_key) || pixKey(cfg.pix_key), r.total, `${cur.name}${size ? ` (tamanho ${size})` : ""}${extra ? ` com ${extra.replace(/\n/g, ", ")}` : ""}`, cur.whatsapp);
+    renderPix(box, pixKey(cur.pix_key) || pixKey(cfg.pix_key), r.total, `${nm(cur)}${size ? ` (tamanho ${size})` : ""}${extra ? ` com ${extra.replace(/\n/g, ", ")}` : ""}`, cur.whatsapp);
     box.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
   });
 
@@ -553,7 +563,7 @@
       </div>`).join("")
       : `<div class="bag-empty"><p>Sua sacola está vazia. Adicione produtos para enviar o pedido de uma vez.</p><button class="btn dark" data-goshop>Ver produtos</button></div>`;
 
-    const txt = ls.map((b) => `• ${b.qty}x ${b.p.name}${b.size ? ` (tamanho ${b.size})` : ""} - ${money(b.p.price * b.qty)}`).join("\n");
+    const txt = ls.map((b) => `• ${b.qty}x ${nm(b.p)}${b.size ? ` (tamanho ${b.size})` : ""} - ${money(b.p.price * b.qty)}`).join("\n");
     // se todas as peças são do mesmo vendedor, o pedido vai pro WhatsApp dele; senão, da loja
     const sellers = [...new Set(ls.map((b) => digits(b.p.whatsapp) || digits(cfg.whatsapp)))];
     const seller = sellers.length === 1 ? sellers[0] : cfg.whatsapp;
